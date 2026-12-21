@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>簽退掃碼</title>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<style>body{font-family:sans-serif;text-align:center;margin:16px}#reader{max-width:480px;margin:auto}#msg{font-size:22px;margin-top:16px;line-height:1.5}#switch{font-size:18px;padding:10px 20px;margin-top:16px;border-radius:8px}</style>
+<style>body{font-family:sans-serif;text-align:center;margin:16px}#reader{max-width:480px;margin:auto}#msg{font-size:30px;font-weight:bold;margin-top:16px;line-height:1.5}#switch{font-size:18px;padding:10px 20px;margin-top:16px;border-radius:8px}</style>
 </head>
 <body>
 <h2>簽退掃碼</h2>
@@ -30,8 +30,9 @@ function onScan(text) {
   fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ code: text }) })
     .then(res => res.json())
     .then(data => {
-      if (data.ok && data.duplicate) show('ℹ️ ' + data.name + ' 剛剛已經簽退過了');
-      else if (data.ok) show('✅ 簽退完成：' + data.name);
+      const cls = text.split('-').slice(1).join('-');
+      if (data.ok && data.duplicate) show('ℹ️ ' + cls + ' ' + data.name + ' 剛剛已經簽退過了');
+      else if (data.ok) show('✅ 簽退完成：' + cls + ' ' + data.name);
       else if (data.error === 'not_found') show('❌ 名單裡查不到這個 QR code，請確認後再掃');
       else show('❌ 寫入失敗，請再掃一次');
     })
