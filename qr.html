@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>產生簽退 QR code</title>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<style>
+body{font-family:sans-serif;text-align:center;margin:16px}
+input,textarea{font-size:18px;padding:10px;margin:6px;width:min(92%,520px);box-sizing:border-box}
+textarea{height:180px}
+button{font-size:18px;padding:10px 20px;margin:8px;border-radius:8px}
+#card{display:none;margin:20px auto;padding:20px;background:#fff;width:320px;border:1px solid #ccc}
+#name{font-size:24px;font-weight:bold;margin-top:12px}
+#code{font-size:18px;margin-top:4px}
+hr{margin:28px auto;width:min(92%,520px)}
+</style>
+</head>
+<body>
+<h2>產生簽退 QR code</h2>
+<h3>一位新生</h3>
+<input id="inCode" placeholder="編號-班級，例如 1151001-瓢蟲班"><br>
+<input id="inName" placeholder="姓名"><br>
+<button id="make">產生 QR code</button>
+<div id="card">
+  <canvas id="qr"></canvas>
+  <div id="name"></div>
+  <div id="code"></div>
+</div>
+<button id="download" style="display:none">下載圖片</button>
+<hr>
+<h3>整批產生（新學期）</h3>
+<p>從試算表複製名單兩欄（編號-班級、姓名）整段貼上，一行一位學生。<br>下載的壓縮檔會依班級分資料夾，方便分給各班導師。</p>
+<textarea id="batch" placeholder="1151001-瓢蟲班	王小明
+1151002-瓢蟲班	李小華
+1152001-蝴蝶班	陳小美"></textarea><br>
+<button id="makeBatch">整批產生並下載</button>
+<div id="batchMsg"></div>
+<script>
+let currentCode = '', currentName = '';
+function qrImage(text, size) {
+  return new Promise((resolve, reject) => {
+    // 班級是中文，必須用 UTF-8 編碼，否則掃出來會變亂碼、名單查不到
+    qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = qr.createDataURL(10, 20);
+  });
+}
+async function makePng(code, name) {
+  const qrCanvas = await qrImage(code, 520);
+  const out = document.createElement('canvas');
+  out.width = 640; out.height = 760;
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(qrCanvas, 60, 30, 520, 520);
+  ctx.fillStyle = '#000'; ctx.textAlign = 'center';
+  ctx.font = 'bold 48px sans-serif';
+  ctx.fillText(name, 320, 630);
+  ctx.font = '36px sans-serif';
+  ctx.fillText(code, 320, 695);
+  return out;
+}
+document.getElementById('make').addEventListener('click', async () => {
+  currentCode = document.getElementById('inCode').value.trim();
+  currentName = document.getElementById('inName').value.trim();
+  if (!/^\d+-/.test(currentCode) || !currentName) {
+    alert('請填編號-班級（例如 1151001-瓢蟲班）和姓名');
+    return;
+  }
+  const img = await qrImage(currentCode, 280);
+  const c = document.getElementById('qr');
+  c.width = 280; c.height = 280;
+  c.getContext('2d').drawImage(img, 0, 0, 280, 280);
+  document.getElementById('name').textContent = currentName;
+  document.getElementById('code').textContent = currentCode;
+  document.getElementById('card').style.display = 'block';
+  document.getElementById('download').style.display = 'inline-block';
+});
+document.getElementById('download').addEventListener('click', async () => {
+  const out = await makePng(currentCode, currentName);
+  const a = document.createElement('a');
+  a.download = currentCode + '-' + currentName + '.png';
+  a.href = out.toDataURL('image/png');
+  a.click();
+});
+document.getElementById('makeBatch').addEventListener('click', async () => {
+  const lines = document.getElementById('batch').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const students = [];
+  const bad = [];
+  for (const line of lines) {
+    const parts = line.split(/[\t,，\s]+/).filter(Boolean);
+    if (parts.length >= 2 && /^\d+-/.test(parts[0])) {
+      students.push({ code: parts[0], name: parts.slice(1).join('') });
+    } else {
+      bad.push(line);
+    }
+  }
+  const msg = document.getElementById('batchMsg');
+  if (!students.length) { msg.textContent = '沒有讀到學生資料，請確認格式：一行一位，編號-班級和姓名各一欄。'; return; }
+  msg.textContent = '產生中，共 ' + students.length + ' 位…';
+  const zip = new JSZip();
+  for (const s of students) {
+    const cls = s.code.split('-').slice(1).join('-') || '未分類';
+    const canvas = await makePng(s.code, s.name);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    zip.folder(cls).file(s.code + '-' + s.name + '.png', blob);
+  }
+  const content = await zip.generateAsync({ type: 'blob' });
+  const a = document.createElement('a');
+  a.download = '簽退QRcode.zip';
+  a.href = URL.createObjectURL(content);
+  a.click();
+  msg.textContent = '完成，共 ' + students.length + ' 位，已依班級分資料夾下載。' +
+    (bad.length ? '（有 ' + bad.length + ' 行格式不對被跳過）' : '');
+});
+</script>
+</body>
+</html>
