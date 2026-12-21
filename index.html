@@ -30,7 +30,7 @@ function onScan(text) {
   fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ code: text }) })
     .then(res => res.json())
     .then(data => {
-      const cls = text.split('-').slice(1).join('-');
+      const cls = text.split('-').slice(1).join('-').split(/[,，]/)[0];
       if (data.ok && data.duplicate) show('ℹ️ ' + cls + ' ' + data.name + ' 剛剛已經簽退過了');
       else if (data.ok) show('✅ 簽退完成：' + cls + ' ' + data.name);
       else if (data.error === 'not_found') show('❌ 名單裡查不到這個 QR code，請確認後再掃');
